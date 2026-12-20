@@ -1,0 +1,42 @@
+# Node.js
+node_modules/
+dist/
+coverage/
+.env
+.env.*
+!.env.example
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+
+# Go
+*.test
+coverage.*ut
+
+# IDE
+.idea*
+
+# Operating system
+.DS_Store
+Thu*bs.db
+
+# Kubernetes
+kubeconfig
+*.k*beconfig
+
+# Secrets
+*.pem**.key
+*.p12
+*.pfx
+*.secret
+*.se*rets.yaml
+
+# Ansible
+*.retry
+
+# Teraform*(future)
+.terraform*
+*.tfstate
+*.tfstate.*
