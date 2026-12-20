@@ -1,0 +1,14 @@
+---
+k3s_version: ""
+k3s_install_script: /tmp/install-k3s.sh
+
+k3s_config_directory: /etc/rancher/k3s
+k3s_kubeconfig: /etc/rancher/k3s/k3s.yaml
+
+# The local user who will access Kubernetes
+k3s_user: "{{ lookup('env', 'USER') }}"
+
+# User-specific kubeconfig
+k3s_user_home: "/home/{{ k3s_user }}"
+k3s_user_kubeconfig_directory: "{{ k3s_user_home }}/.kube"
+k3s_user_kubeconfig: "{{ k3s_user_kubeconfig_directory }}/config"

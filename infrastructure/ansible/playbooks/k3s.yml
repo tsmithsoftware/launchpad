@@ -1,0 +1,7 @@
+---
+- name: Install and configure k3s
+  hosts: local
+  become: true
+
+  roles:
+    - k3s

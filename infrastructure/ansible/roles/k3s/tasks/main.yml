@@ -1,0 +1,97 @@
+---
+- name: Check whether k3s is installed
+  ansible.builtin.stat:
+    path: /usr/local/bin/k3s
+  register: k3s_binary
+
+- name: Download k3s installation script
+  ansible.builtin.get_url:
+    url: https://get.k3s.io
+    dest: "{{ k3s_install_script }}"
+    mode: "0755"
+  when: not k3s_binary.stat.exists
+
+- name: Install k3s
+  ansible.builtin.command:
+    cmd: "{{ k3s_install_script }}"
+  environment:
+    INSTALL_K3S_VERSION: "{{ k3s_version }}"
+  when: not k3s_binary.stat.exists
+  notify: Restart k3s
+
+- name: Ensure k3s service is enabled and running
+  ansible.builtin.systemd:
+    name: k3s
+    enabled: true
+    state: started
+
+- name: Wait for Kubernetes API
+  ansible.builtin.wait_for:
+    host: 127.0.0.1
+    port: 6443
+    delay: 5
+    timeout: 180
+
+- name: Verify k3s node status
+  ansible.builtin.command:
+    cmd: /usr/local/bin/k3s kubectl get nodes
+  register: k3s_nodes
+  changed_when: false
+
+- name: Display k3s nodes
+  ansible.builtin.debug:
+    var: k3s_nodes.stdout
+
+# --------------------------------------------------
+# Configure kubectl access for the local WSL user
+# --------------------------------------------------
+
+- name: Create kubeconfig directory for local user
+  ansible.builtin.file:
+    path: "{{ k3s_user_kubeconfig_directory }}"
+    state: directory
+    owner: "{{ k3s_user }}"
+    group: "{{ k3s_user }}"
+    mode: "0700"
+
+- name: Copy k3s kubeconfig to local user's directory
+  ansible.builtin.copy:
+    src: "{{ k3s_kubeconfig }}"
+    dest: "{{ k3s_user_kubeconfig }}"
+    remote_src: true
+    owner: "{{ k3s_user }}"
+    group: "{{ k3s_user }}"
+    mode: "0600"
+
+- name: Configure KUBECONFIG environment variable
+  ansible.builtin.lineinfile:
+    path: "{{ k3s_user_home }}/.bashrc"
+    regexp: '^export KUBECONFIG='
+    line: 'export KUBECONFIG="$HOME/.kube/config"'
+    state: present
+    owner: "{{ k3s_user }}"
+    group: "{{ k3s_user }}"
+    create: true
+
+- name: Verify user kubeconfig permissions
+  ansible.builtin.stat:
+    path: "{{ k3s_user_kubeconfig }}"
+  register: kubeconfig_stat
+
+- name: Display kubeconfig permissions
+  ansible.builtin.debug:
+    msg: "Kubeconfig permissions: {{ kubeconfig_stat.stat.mode }}"
+
+- name: Verify kubectl access as local user
+  ansible.builtin.command:
+    cmd: kubectl get nodes
+  become: true
+  become_user: "{{ k3s_user }}"
+  environment:
+    KUBECONFIG: "{{ k3s_user_kubeconfig }}"
+  register: kubectl_nodes
+  changed_when: false
+
+- name: Display Kubernetes nodes
+  ansible.builtin.debug:
+    var: kubectl_nodes.stdout
