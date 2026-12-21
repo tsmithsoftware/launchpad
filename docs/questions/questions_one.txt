@@ -1,0 +1,199 @@
+Launchpad Knowledge Check: Phases 1 and 2
+
+Before moving on to Phase 3, let's test your understanding of the infrastructure you've configured.
+
+I've prepared 15 questions, covering both theoretical knowledge and practical troubleshooting. They're tailored to your Launchpad implementation rather than general Kubernetes trivia.
+
+The questions gradually increase in difficulty.
+
+Instructions:
+
+Answer without looking anything up, if possible.
+Short answers are fine.
+For troubleshooting questions, explain what you would investigate.
+I'll assess your answers, correct any misconceptions and explain anything worth revisiting.
+Section A: WSL and the Development Environment
+
+Phase 1 | Questions 1–4
+
+1. WSL2 architecture
+
+You've installed Ubuntu inside WSL2 rather than using a conventional virtual machine.
+
+What is the difference between WSL1 and WSL2, and why is WSL2 more suitable for running k3s?
+
+2. systemd
+
+During Phase 1, we verified that systemd was enabled.
+
+What is systemd responsible for?
+Why does k3s benefit from systemd?
+What command would you use to check whether the k3s service is running?
+
+3. Linux permissions
+
+You previously encountered a permissions error when editing files through VS Code.
+
+Consider this output:
+
+-rw-r--r-- 1 root root 1024 Dec 20 12:00 config.yaml
+
+Your current user is localuser.
+
+Can you read the file?
+Can you modify it?
+What command would you use to make localuser the owner?
+
+4. Environment variables
+
+During Phase 1, you encountered a problem where Ansible was installed but the ansible command wasn't available.
+
+Explain the purpose of the PATH environment variable.
+
+Why might an application be installed successfully but its executable still be unavailable from the terminal?
+
+Section B: Ansible
+
+Phase 1 | Questions 5–8
+
+5. Ansible inventory
+
+Your Launchpad inventory contains:
+
+[local]
+localhost ansible_connection=local ansible_python_interpreter=/usr/bin/python3
+
+Explain what each of the following means:
+
+[local]
+localhost
+ansible_connection=local
+ansible_python_interpreter=/usr/bin/python3
+
+6. Idempotency
+
+One of our objectives was to make the Ansible playbooks idempotent.
+
+What does idempotency mean in infrastructure automation?
+
+Why is it important when configuring Kubernetes infrastructure?
+
+7. Ansible privilege escalation
+
+Your development environment playbook contains:
+
+- name: Configure Launchpad development environment
+  hosts: local
+  become: true
+
+What does become: true do?
+
+Why might some tasks require it while others do not?
+
+8. Troubleshooting an Ansible playbook
+
+Suppose you execute:
+
+ansible-playbook playbooks/k3s.yml --ask-become-pass
+
+The playbook completes with:
+
+ok=8 changed=2 unreachable=0 failed=0
+
+What do the ok, changed, unreachable and failed values tell you?
+
+Does changed=2 necessarily indicate a problem?
+
+Section C: Kubernetes and k3s
+
+Phase 2 | Questions 9–12
+
+9. k3s versus Kubernetes
+
+What is k3s?
+
+How does it differ from a conventional Kubernetes distribution?
+
+Why did we choose it for Launchpad?
+
+10. Container runtime
+
+We decided not to install Docker Engine during Phase 1.
+
+What container runtime does k3s use by default?
+What is the responsibility of a container runtime?
+Why can Kubernetes run containers without Docker Engine?
+
+11. Kubernetes objects
+
+During Phase 2, you deployed NGINX using:
+
+kubectl create deployment nginx \
+    --image=nginx:stable \
+    --namespace=launchpad-test
+
+Explain the relationship between:
+
+Deployment
+ReplicaSet
+Pod
+Container
+
+Which component is responsible for ensuring the desired number of application replicas exists?
+
+12. Kubernetes networking
+
+You accessed your test NGINX application using:
+
+kubectl port-forward deployment/nginx 8080:80 -n launchpad-test
+
+Explain what this command does.
+
+Why were you able to access NGINX through localhost:8080 even though the application was running inside Kubernetes?
+
+Section D: Security and Troubleshooting
+
+Phase 2 | Questions 13–15
+
+13. Kubernetes configuration and permissions
+
+You encountered this error:
+
+Unable to read /etc/rancher/k3s/k3s.yaml
+permission denied
+
+We resolved it by copying the kubeconfig into your home directory.
+
+What information does a kubeconfig contain?
+Why was the original file protected?
+Why did we set permissions to 0600?
+What does the KUBECONFIG environment variable do?
+
+14. Kubernetes persistent storage
+
+During Phase 2, we introduced PersistentVolumeClaims.
+
+Explain the difference between:
+
+PersistentVolume (PV)
+PersistentVolumeClaim (PVC)
+StorageClass
+
+Why will persistent storage be important when we deploy PostgreSQL and Docker Distribution?
+
+15. Scenario: Troubleshooting a failed deployment
+
+Imagine that, after restarting WSL, you run:
+
+kubectl get pods -A
+
+You see:
+
+NAMESPACE        NAME                     READY   STATUS             RESTARTS
+launchpad-test   nginx-7d8f9b6c5-abcde   0/1     ImagePullBackOff   0
+
+What does ImagePullBackOff mean?
+
+What commands would you run to investigate?
+
+Give at least two possible causes.
