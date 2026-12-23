@@ -12,3 +12,4 @@ cosign_trusted_public_key_location: "/home/localuser/dev/tuf/artifact.pub"
 # Smallstep CLI configuration variables
 step_cli_version: "0.31.1"
 step_cli_install_directory: "/usr/local/bin"
+step_cli_architecture: "amd64"

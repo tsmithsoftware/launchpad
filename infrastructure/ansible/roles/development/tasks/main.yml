@@ -11,6 +11,6 @@
   ansible.builtin.import_tasks:
     file: cosign.yml
 
-#- name: Install Smallstep CLI
-#  ansible.builtin.import_tasks:
-#    file: step-cli.yml
+- name: Install Smallstep CLI
+  ansible.builtin.import_tasks:
+    file: step-cli.yml

@@ -1,0 +1,159 @@
+---
+- name: Check installed Smallstep CLI version
+  ansible.builtin.command:
+    cmd: "{{ step_cli_install_directory }}/step version"
+  register: step_cli_installed_version
+  changed_when: false
+  failed_when: false
+
+- name: Determine whether Smallstep CLI installation is required
+  ansible.builtin.set_fact:
+    step_cli_needs_installation: >-
+      {{
+        step_cli_installed_version.rc != 0 or
+        (
+          step_cli_installed_version.stdout
+          | regex_search('v?[0-9]+\.[0-9]+\.[0-9]+')
+          | default('', true)
+          | regex_replace('^v', '')
+        ) != step_cli_version
+      }}
+
+- name: Install Smallstep CLI
+  when: step_cli_needs_installation
+  block:
+
+    - name: Check Cosign installation
+      ansible.builtin.stat:
+        path: "{{ cosign_install_directory }}/cosign"
+      register: cosign_binary
+
+    - name: Assert Cosign is installed
+      ansible.builtin.assert:
+        that:
+          - cosign_binary.stat.exists
+          - cosign_binary.stat.executable
+        fail_msg: >-
+          Cosign must be installed before Smallstep CLI
+          release verification can proceed.
+
+    - name: Create temporary directory
+      ansible.builtin.tempfile:
+        path: "/tmp"
+        prefix: "step-cli-"
+        suffix: "-{{ step_cli_version }}"
+        state: directory
+      register: step_cli_temp_dir
+
+    - name: Download Smallstep CLI archive
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/smallstep/cli/releases/download/v{{
+          step_cli_version }}/step_linux_{{
+          step_cli_version }}_{{
+          step_cli_architecture }}.tar.gz
+        dest: "{{ step_cli_temp_dir.path }}/step.tar.gz"
+        mode: "0644"
+
+    - name: Download Smallstep CLI signature bundle
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/smallstep/cli/releases/download/v{{
+          step_cli_version }}/step_linux_{{
+          step_cli_version }}_{{
+          step_cli_architecture }}.tar.gz.sigstore.json
+        dest: "{{ step_cli_temp_dir.path }}/step.sigstore.json"
+        mode: "0644"
+
+    - name: Verify Smallstep CLI archive using Cosign
+      ansible.builtin.command:
+        argv:
+          - "{{ cosign_install_directory }}/cosign"
+          - verify-blob
+          - --bundle
+          - "{{ step_cli_temp_dir.path }}/step.sigstore.json"
+          - --certificate-identity-regexp
+          - 'https://github\.com/smallstep/workflows/.*'
+          - --certificate-oidc-issuer
+          - https://token.actions.githubusercontent.com
+          - "{{ step_cli_temp_dir.path }}/step.tar.gz"
+      register: step_cli_signature_verification
+      changed_when: false
+
+    - name: Inspect Smallstep CLI archive
+      ansible.builtin.command:
+        argv:
+          - tar
+          - -tzf
+          - "{{ step_cli_temp_dir.path }}/step.tar.gz"
+      register: step_cli_archive_contents
+      changed_when: false
+
+    - name: Assert Smallstep CLI archive contains expected executable
+      ansible.builtin.assert:
+        that:
+          - "'step_{{ step_cli_version }}/bin/step' in step_cli_archive_contents.stdout_lines"
+        fail_msg: >-
+          Smallstep CLI archive does not contain the expected
+          executable at step_{{ step_cli_version }}/bin/step.
+        success_msg: "Smallstep CLI archive structure verified."
+
+    - name: Extract Smallstep CLI archive
+      ansible.builtin.unarchive:
+        src: "{{ step_cli_temp_dir.path }}/step.tar.gz"
+        dest: "{{ step_cli_temp_dir.path }}"
+        remote_src: true
+
+    - name: Install Smallstep CLI binary
+      become: true
+      ansible.builtin.copy:
+        src: "{{ step_cli_temp_dir.path }}/step_{{ step_cli_version }}/bin/step"
+        dest: "{{ step_cli_install_directory }}/step"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Verify installed Step CLI version
+      ansible.builtin.command:
+        cmd: "{{ step_cli_install_directory }}/step version"
+      register: step_version_output
+      changed_when: false
+
+    - name: Assert installed Step CLI version
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              step_version_output.stdout
+              | regex_search('v?[0-9]+\.[0-9]+\.[0-9]+')
+              | default('', true)
+              | regex_replace('^v', '')
+            ) == step_cli_version
+        fail_msg: >-
+          Installed Step CLI version does not match the requested version.
+          Expected {{ step_cli_version }},
+          received {{ step_version_output.stdout }}.
+        success_msg: "Step CLI {{ step_cli_version }} installed successfully."
+
+    - name: Display Step CLI version
+      ansible.builtin.debug:
+        var: step_version_output.stdout
+
+  rescue:
+    - name: Report installation failure
+      ansible.builtin.fail:
+        msg: >-
+          Step CLI installation failed.
+          Failed task: {{
+            ansible_failed_task.name | default('Unknown')
+          }}.
+
+  always:
+    - name: Remove temporary Step CLI extraction directory
+      ansible.builtin.file:
+        path: "{{ step_cli_temp_dir.path }}"
+        state: absent
+      when:
+        - step_cli_temp_dir is defined
+        - step_cli_temp_dir.path is defined
