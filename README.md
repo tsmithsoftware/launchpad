@@ -197,6 +197,7 @@ The following decisions have been agreed and form the architectural baseline.
 | ADR-005 | Use basic authentication over HTTPS for the initial container registry | Approved |
 | ADR-006 | Coordinate image approval through NestJS, with scanning and signing performed by Kubernetes Jobs | Adopted design |
 | ADR-007 | Develop and host the platform primarily within WSL | Approved |
+| ADR-008 | Helm Installation and Management will be managed through Ansible | Approved |
 
 ## 4.1 ADR-001: Kubernetes Hosting
 
@@ -326,6 +327,28 @@ Kyverno will independently verify deployment security requirements.
 ### Consequences
 
 The project must account for WSL networking, filesystem behaviour and resource allocation.
+
+## 4.8 ADR-008: Helm Installation and Management
+
+**Decision:** Helm will be installed as a version-pinned, verified binary through the Ansible development role.
+
+The kubernetes.core.helm module will be used to manage Helm releases within Kubernetes.
+
+### Rationale:
+
+- Reproducible development environments.
+- Explicit version management.
+- Verified software downloads.
+- Declarative infrastructure configuration.
+- Reusable automation across project phases.
+- Reduced reliance on shell commands.
+
+### Consequences:
+
+- The development role must manage Helm installation and upgrades.
+- The kubernetes.core collection becomes a project dependency.
+- The Helm CLI must be available before Kubernetes deployment playbooks execute.
+- The project must maintain compatible versions of Helm, Ansible and the Kubernetes collection.
 
 ---
 
@@ -1396,6 +1419,10 @@ Introduce:
 - Additional admission policies.
 - More granular Kubernetes RBAC.
 - Network segmentation.
+
+### Improved Helm download verification
+
+- Introduce GPG verification for Helm installs
 
 ---
 

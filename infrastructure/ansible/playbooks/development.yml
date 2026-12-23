@@ -3,27 +3,10 @@
   hosts: local
   become: true
 
-  tasks:
-    - name: Ensure development packages are installed
-      ansible.builtin.apt:
-        name:
-          - git
-          - curl
-          - wget
-          - unzip
-          - zip
-          - jq
-          - ca-certificates
-          - gnupg
-          - build-essential
-          - python3
-          - python3-pip
-          - python3-venv
-          - pipx
-        state: present
-        update_cache: true
-        cache_valid_time: 3600
+  roles:
+    - development
 
+  tasks:
     - name: Verify Git installation
       ansible.builtin.command:
         cmd: git --version

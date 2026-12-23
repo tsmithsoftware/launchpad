@@ -1,0 +1,100 @@
+---
+- name: Check installed Helm version
+  ansible.builtin.command:
+    cmd: "{{ helm_install_directory }}/helm version --short"
+  register: helm_installed_version
+  changed_when: false
+  failed_when: false
+
+- name: Determine whether Helm installation is required
+  ansible.builtin.set_fact:
+    helm_needs_installation: >-
+      {{
+        helm_installed_version.rc != 0 or
+        (
+          helm_installed_version.stdout
+          | regex_search('^v[0-9]+\.[0-9]+\.[0-9]+')
+        ) != ('v' ~ helm_version)
+      }}
+
+- name: Install Helm
+  when: helm_needs_installation
+  block:
+
+    - name: Create temporary Helm extraction directory
+      ansible.builtin.tempfile:
+        path: "/tmp"
+        prefix: "helm-"
+        suffix: "-{{ helm_version }}"
+        state: directory
+      register: helm_temp_dir
+
+    - name: Download Helm archive
+      ansible.builtin.get_url:
+        url: >-
+          https://get.helm.sh/helm-v{{ helm_version }}-linux-{{
+          helm_architecture }}.tar.gz
+        dest: "{{ helm_temp_dir.path }}/helm-v{{ helm_version }}.tar.gz"
+        checksum: >-
+          sha256:https://get.helm.sh/helm-v{{ helm_version }}-linux-{{
+          helm_architecture }}.tar.gz.sha256sum
+        mode: "0644"
+
+    - name: Extract Helm archive
+      ansible.builtin.unarchive:
+        src: "{{ helm_temp_dir.path }}/helm-v{{ helm_version }}.tar.gz"
+        dest: "{{ helm_temp_dir.path }}"
+        remote_src: true
+
+    - name: Install Helm binary
+      ansible.builtin.copy:
+        src: "{{ helm_temp_dir.path }}/linux-{{ helm_architecture }}/helm"
+        dest: "{{ helm_install_directory }}/helm"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Display Helm version
+      ansible.builtin.debug:
+        var: helm_version_output.stdout
+
+  rescue:
+
+    - name: Report Helm installation failure
+      ansible.builtin.fail:
+        msg: >-
+          Helm installation failed.
+          Check the download URL, checksum, archive extraction,
+          and installation permissions.
+
+  always:
+
+    - name: Display Helm installation status
+      ansible.builtin.debug:
+        msg: >-
+          Helm installation completed.
+          Installed version: {{
+          helm_version_output.stdout if helm_version_output is defined else 'unknown' }}.
+          Expected version: v{{ helm_version }}.
+
+    - name: Assert correct Helm version is installed
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              helm_version_output.stdout
+              | regex_search('v[0-9]+\.[0-9]+\.[0-9]+')
+            ) == ('v' ~ helm_version)
+        fail_msg: >-
+          Installed Helm version does not match the requested version.
+          Expected {{ helm_version }}, received {{ helm_version_output.stdout }}.
+        success_msg: "Helm version {{ helm_version }} installed as expected."
+
+    - name: Remove temporary Helm extraction directory
+      ansible.builtin.file:
+        path: "{{ helm_temp_dir.path }}"
+        state: absent
+      when:
+        - helm_temp_dir is defined
+        - helm_temp_dir.path is defined

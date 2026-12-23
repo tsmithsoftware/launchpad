@@ -1,0 +1,188 @@
+---
+# Set of tasks to install Cosign binary on the target system.
+# Cosign is part of the Sigstore project and is used for signing and verifying container images and other artifacts.
+# https://docs.sigstore.dev/cosign/
+- name: Check if Cosign is already installed
+  ansible.builtin.command:
+    cmd: "{{ cosign_install_directory }}/cosign version"
+  register: cosign_installed_version
+  changed_when: false
+  failed_when: false
+
+- name: Determine whether Cosign installation is required
+  ansible.builtin.set_fact:
+    cosign_needs_installation: >-
+      {{
+        cosign_installed_version.rc != 0 or
+        (
+          cosign_installed_version.stdout
+          | regex_findall('GitVersion:\s*v?([0-9]+\.[0-9]+\.[0-9]+)')
+          | first
+          | default('')
+        ) != cosign_version
+      }}
+
+- name: Install Cosign
+  when: cosign_needs_installation
+  block:
+
+    - name: Check trusted Sigstore public key exists
+      ansible.builtin.stat:
+        path: "{{ cosign_trusted_public_key_location }}"
+      register: cosign_public_key
+
+    - name: Assert trusted Sigstore public key exists
+      ansible.builtin.assert:
+        that:
+          - cosign_public_key.stat.exists
+          - cosign_public_key.stat.isreg
+        fail_msg: >-
+          Trusted Sigstore public key not found at
+          {{ cosign_trusted_public_key_location }}.
+          Obtain artifact.pub through Sigstore's authenticated
+          TUF bootstrap process before installing Cosign.
+
+    - name: Create temporary Cosign installation directory
+      ansible.builtin.tempfile:
+        path: "/tmp"
+        prefix: "cosign-"
+        suffix: "-{{ cosign_version }}"
+        state: directory
+      register: cosign_temp_dir
+
+# Cosign releases are verified using Sigstore's artifact-signing
+# public key (artifact.pub), obtained through an authenticated
+# TUF bootstrap process.
+#
+# The release version is pinned separately using cosign_version.
+
+    - name: Download Cosign binary
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/sigstore/cosign/releases/download/v{{
+          cosign_version }}/cosign-linux-{{ cosign_architecture }}
+        dest: "{{ cosign_temp_dir.path }}/cosign"
+        mode: "0644"
+
+    - name: Download Cosign signature bundle
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/sigstore/cosign/releases/download/v{{
+          cosign_version }}/cosign-linux-{{
+          cosign_architecture }}-kms.sigstore.json
+        dest: "{{ cosign_temp_dir.path }}/cosign.sigstore.json"
+        mode: "0644"
+
+    - name: Read Cosign signature bundle
+      ansible.builtin.slurp:
+        src: "{{ cosign_temp_dir.path }}/cosign.sigstore.json"
+      register: cosign_bundle_content
+
+    - name: Extract Cosign signature
+      ansible.builtin.set_fact:
+        cosign_signature_base64: >-
+          {{
+            (
+              cosign_bundle_content.content
+              | b64decode
+              | from_json
+            ).messageSignature.signature
+          }}
+
+    - name: Decode Cosign signature
+      ansible.builtin.shell:
+        cmd: >-
+          base64 --decode > {{ (cosign_temp_dir.path ~ '/cosign.sig') | quote }}
+        stdin: "{{ cosign_signature_base64 }}"
+        stdin_add_newline: false
+
+    - name: Verify Cosign binary using OpenSSL
+      ansible.builtin.command:
+        argv:
+          - openssl
+          - dgst
+          - -sha256
+          - -verify
+          - "{{ cosign_trusted_public_key_location }}"
+          - -signature
+          - "{{ cosign_temp_dir.path }}/cosign.sig"
+          - "{{ cosign_temp_dir.path }}/cosign"
+      register: cosign_verification
+      changed_when: false
+      failed_when: >-
+        cosign_verification.rc != 0 or
+        'Verified OK' not in cosign_verification.stdout
+
+    - name: Make verified Cosign binary executable
+      ansible.builtin.file:
+        path: "{{ cosign_temp_dir.path }}/cosign"
+        mode: "0755"
+
+    - name: Verify Cosign signature bundle
+      ansible.builtin.command:
+        argv:
+          - "{{ cosign_temp_dir.path }}/cosign"
+          - verify-blob
+          - --key
+          - "{{ cosign_trusted_public_key_location }}"
+          - --bundle
+          - "{{ cosign_temp_dir.path }}/cosign.sigstore.json"
+          - "{{ cosign_temp_dir.path }}/cosign"
+      register: cosign_self_verification
+      changed_when: false
+
+    - name: Install Cosign binary
+      become: true
+      ansible.builtin.copy:
+        src: "{{ cosign_temp_dir.path }}/cosign"
+        dest: "{{ cosign_install_directory }}/cosign"
+        remote_src: true
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Verify installed Cosign version
+      ansible.builtin.command:
+        cmd: "{{ cosign_install_directory }}/cosign version"
+      register: cosign_version_output
+      changed_when: false
+
+    - name: Display Cosign version
+      ansible.builtin.debug:
+        var: cosign_version_output.stdout
+
+    - name: Assert correct Cosign version is installed
+      ansible.builtin.assert:
+        that:
+          - >-
+            (
+              cosign_version_output.stdout
+              | regex_findall('GitVersion:\s*v?([0-9]+\.[0-9]+\.[0-9]+)')
+              | first
+              | default('')
+            ) == cosign_version
+        fail_msg: >-
+          Installed Cosign version does not match the requested version.
+          Expected {{ cosign_version }},
+          received {{ cosign_version_output.stdout }}.
+        success_msg: "Cosign {{ cosign_version }} installed successfully."
+
+  rescue:
+
+    - name: Report Cosign installation failure
+      ansible.builtin.fail:
+        msg: >-
+          Cosign installation failed.
+          Failed task: {{
+            ansible_failed_task.name | default('Unknown')
+          }}.
+
+  always:
+
+    - name: Remove temporary Cosign extraction directory
+      ansible.builtin.file:
+        path: "{{ cosign_temp_dir.path }}"
+        state: absent
+      when:
+        - cosign_temp_dir is defined
+        - cosign_temp_dir.path is defined

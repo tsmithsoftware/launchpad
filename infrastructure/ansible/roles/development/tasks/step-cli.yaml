@@ -1,0 +1,41 @@
+---
+- name: Check installed Smallstep CLI version
+  ansible.builtin.command:
+    cmd: "{{ step_cli_install_directory }}/step version --short"
+  register: step_cli_installed_version
+  changed_when: false
+  ignore_errors: true
+
+- name: Determine whether Smallstep CLI installation is required
+  ansible.builtin.set_fact:
+    step_cli_needs_installation: >-
+      {{
+        step_cli_installed_version.rc != 0 or
+        (
+          step_cli_installed_version.stdout
+          | regex_search('^v[0-9]+\.[0-9]+\.[0-9]+')
+        ) != ('v' ~ step_cli_version)
+      }}
+
+- name: Install Smallstep CLI
+  when: step_cli_needs_installation
+  block:
+
+    - name: Create temporary Smallstep CLI extraction directory
+      ansible.builtin.tempfile:
+        path: "/tmp"
+        prefix: "step-cli-"
+        suffix: "-{{ step_cli_version }}"
+        state: directory
+      register: step_cli_temp_dir
+
+    - name: Download Smallstep CLI archive
+      ansible.builtin.get_url:
+        url: >-
+          https://github.com/smallstep/cli/releases/download/v{{ step_cli_version }}/step_{{ step_cli_version }}_linux_amd64.tar.gz
+        dest: "{{ step_cli_temp_dir.path }}/step.tar.gz"
+        checksum: >-
+          sha256:
+        mode: '0644'
+
+      # need Cosign to verify the signature of the downloaded file

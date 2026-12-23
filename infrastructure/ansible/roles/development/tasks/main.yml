@@ -1,0 +1,16 @@
+---
+- name: Install base development packages
+  ansible.builtin.import_tasks:
+    file: packages.yml
+
+- name: Install Helm
+  ansible.builtin.import_tasks:
+    file: helm.yml
+
+- name: Install Cosign
+  ansible.builtin.import_tasks:
+    file: cosign.yml
+
+#- name: Install Smallstep CLI
+#  ansible.builtin.import_tasks:
+#    file: step-cli.yml

@@ -1,0 +1,14 @@
+---
+# Helm configuration variables
+helm_version: "4.3.3"
+helm_architecture: "amd64"
+helm_install_directory: "/usr/local/bin"
+
+# Cosign configuration variables
+cosign_version: "3.1.7"
+cosign_architecture: "amd64"
+cosign_install_directory: "/usr/local/bin"
+cosign_trusted_public_key_location: "/home/localuser/dev/tuf/artifact.pub"
+# Smallstep CLI configuration variables
+step_cli_version: "0.31.1"
+step_cli_install_directory: "/usr/local/bin"
